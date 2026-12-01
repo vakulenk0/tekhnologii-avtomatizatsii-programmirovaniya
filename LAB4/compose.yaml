@@ -1,0 +1,17 @@
+name: tap-lab4
+services:
+  web:
+    image: ${TAP_IMAGE:-tap-board:lab4}
+    build:
+      context: ../LAB2/app
+      dockerfile: ../../LAB4/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in LAB4/.env}
+      DJANGO_DEBUG: "0"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    volumes:
+      - app_data:/app/data
+volumes:
+  app_data:
