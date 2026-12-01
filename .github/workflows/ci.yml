@@ -1,0 +1,51 @@
+name: TAP — tests and Docker image
+
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test_and_build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Validate shell scripts
+        shell: bash
+        run: |
+          sh -n LAB7/scripts/deploy.sh
+          sh -n LAB7/scripts/install-kubectl.sh
+          sh -n LAB6/scripts/install-k9s.sh
+          LAB7/scripts/test-deploy.sh
+      - name: Check Django and run tests
+        working-directory: LAB2/app
+        env:
+          DJANGO_DEBUG: "1"
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.txt
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          python manage.py test
+      - name: Build Docker image
+        run: docker build -f LAB4/Dockerfile -t "tap-board:${GITHUB_SHA}" LAB2/app
+      - name: Smoke test of the packaged image
+        shell: bash
+        run: |
+          set -eu
+          container="$(docker run --detach --publish 127.0.0.1::8000 \
+            --env "DJANGO_SECRET_KEY=$(openssl rand -hex 32)" \
+            --env DJANGO_DEBUG=0 --env DJANGO_ALLOWED_HOSTS=127.0.0.1 \
+            "tap-board:${GITHUB_SHA}")"
+          trap 'err=$?; if [ "$err" -ne 0 ]; then docker logs "$container" || true; fi; docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          address="$(docker port "$container" 8000/tcp)"
+          curl -fsS --max-time 5 --retry 12 --retry-connrefused --retry-delay 2 "http://$address/healthz/"
+          curl -fsS --max-time 5 --output /dev/null "http://$address/"
