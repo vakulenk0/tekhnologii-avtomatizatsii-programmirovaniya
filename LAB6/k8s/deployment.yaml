@@ -1,0 +1,173 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vakulenko-app
+  labels:
+    app.kubernetes.io/name: vakulenko-app
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  progressDeadlineSeconds: 300
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vakulenko-app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vakulenko-app
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vakulenko-web
+          image: localhost/tap-board:lab6
+          imagePullPolicy: Never
+          # Both containers start together. Wait for a successful DB login before migrations.
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              python - <<'PY'
+              import os
+              import time
+              import psycopg
+
+              for _ in range(45):
+                  try:
+                      with psycopg.connect(
+                          host=os.environ["POSTGRES_HOST"],
+                          port=os.environ["POSTGRES_PORT"],
+                          dbname=os.environ["POSTGRES_DB"],
+                          user=os.environ["POSTGRES_USER"],
+                          password=os.environ["POSTGRES_PASSWORD"],
+                          connect_timeout=2,
+                      ) as conn:
+                          conn.execute("SELECT 1")
+                      break
+                  except psycopg.OperationalError:
+                      time.sleep(2)
+              else:
+                  raise SystemExit("PostgreSQL did not become ready")
+              PY
+              python manage.py migrate --noinput
+              exec gunicorn --bind 0.0.0.0:8000 tapsite.wsgi:application
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: DJANGO_DEBUG
+              value: "0"
+            - name: DJANGO_ALLOWED_HOSTS
+              value: "localhost,127.0.0.1,vakulenko-app"
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: tap-app
+                  key: DJANGO_SECRET_KEY
+            - name: POSTGRES_HOST
+              value: "127.0.0.1"
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              value: tapboard
+            - name: POSTGRES_USER
+              value: tap_user
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tap-app
+                  key: POSTGRES_PASSWORD
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            httpGet:
+              path: /healthz/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 3
+            failureThreshold: 70
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 10
+            failureThreshold: 3
+        - name: vakulenko-db
+          image: postgres:16-bookworm
+          imagePullPolicy: IfNotPresent
+          args: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_DB
+              value: tapboard
+            - name: POSTGRES_USER
+              value: tap_user
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tap-app
+                  key: POSTGRES_PASSWORD
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            exec:
+              command: ["/bin/sh", "-ec", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-ec", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            periodSeconds: 5
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: vakulenko-data
