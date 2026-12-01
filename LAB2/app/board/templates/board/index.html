@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Доска задач</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #182333; background: #f4f7fb; }
+    body { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+    header, section { background: white; border: 1px solid #dbe3ef; border-radius: 12px; margin-bottom: 1rem; padding: 1rem 1.3rem; }
+    h1, h2 { margin: 0 0 .6rem; }
+    p { line-height: 1.5; }
+    form { margin: .5rem 0; }
+    label, input, button { font: inherit; }
+    input { padding: .5rem .6rem; box-sizing: border-box; max-width: 100%; border-radius: 6px; border: 1px solid #7290b4; }
+    button { cursor: pointer; background: #164a79; border: 1px solid #164a79; border-radius: 6px; color: white; padding: .5rem .7rem; }
+    .errorlist { color: #9c2028; }
+    .task-list { padding-left: 1.2rem; }
+    .task-list > li { padding: .35rem 0; overflow-wrap: anywhere; }
+    .badge { display: inline-block; background: #e7effa; border-radius: 0.25rem; padding: .1rem .3rem; margin-left: .4rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Доска задач</h1>
+    <p>Новая → В работе → Готово</p>
+  </header>
+  <main>
+    <section aria-labelledby="creation">
+      <h2 id="creation">Новая задача</h2>
+      <form method="post" action="{% url 'board-index' %}">
+        {% csrf_token %}
+        {{ form.title.label_tag }}
+        {{ form.title }}
+        <button type="submit">Добавить</button>
+        {{ form.title.errors }}
+      </form>
+    </section>
+    <section aria-labelledby="list">
+      <h2 id="list">Список задач</h2>
+      <ul class="task-list">
+        {% for item in tasks %}
+          <li>
+            <strong>{{ item.task.title }}</strong>
+            <span class="badge">{{ item.task.get_status_display }}</span>
+            {% if item.next_status %}
+              <form method="post" action="{% url 'board-advance' pk=item.task.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="expected_status" value="{{ item.task.status }}">
+                <button type="submit">
+                  {% if item.next_status == 'in_progress' %}Взять в работу{% else %}Завершить{% endif %}
+                </button>
+              </form>
+            {% endif %}
+          </li>
+        {% empty %}
+          <li>Пока нет задач.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </main>
+  <footer>{% include 'board/hosting_note.html' %}</footer>
+</body>
+</html>

@@ -1,0 +1,12 @@
+.git
+.venv
+.venv-tap-board
+*.log
+*.jsonl
+**/__pycache__
+**/*.py[cod]
+*.sqlite3*
+data
+.env
+.env.*
+coverage*
