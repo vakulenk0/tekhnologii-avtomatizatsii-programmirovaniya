@@ -1,0 +1,164 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tap-exam
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: exam-postgres-data
+  namespace: tap-exam
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: exam-board
+  namespace: tap-exam
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: exam-board
+  template:
+    metadata:
+      labels:
+        app: exam-board
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: localhost/tap-board:exam
+          imagePullPolicy: Never
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              python - <<'PY'
+              import os
+              import time
+              import psycopg
+
+              for _ in range(45):
+                  try:
+                      with psycopg.connect(
+                          host=os.environ["POSTGRES_HOST"],
+                          dbname=os.environ["POSTGRES_DB"],
+                          user=os.environ["POSTGRES_USER"],
+                          password=os.environ["POSTGRES_PASSWORD"],
+                          connect_timeout=2,
+                      ) as connection:
+                          connection.execute("SELECT 1")
+                      break
+                  except psycopg.OperationalError:
+                      time.sleep(2)
+              else:
+                  raise SystemExit("PostgreSQL не готов")
+              PY
+              python manage.py migrate --noinput
+              exec gunicorn --bind 0.0.0.0:8000 tapsite.wsgi:application
+          env:
+            - name: NODE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: DJANGO_ALLOWED_HOSTS
+              value: "127.0.0.1,localhost,$(NODE_IP)"
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exam-board-env
+                  key: DJANGO_SECRET_KEY
+            - name: POSTGRES_HOST
+              value: "127.0.0.1"
+            - name: POSTGRES_DB
+              value: exam_board
+            - name: POSTGRES_USER
+              value: exam_user
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: exam-board-env
+                  key: POSTGRES_PASSWORD
+          ports:
+            - name: http
+              containerPort: 8000
+          startupProbe:
+            httpGet:
+              path: /healthz/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 3
+            failureThreshold: 70
+          readinessProbe:
+            httpGet:
+              path: /healthz/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+        - name: postgres
+          image: postgres:16-bookworm
+          env:
+            - name: POSTGRES_DB
+              value: exam_board
+            - name: POSTGRES_USER
+              value: exam_user
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: exam-board-env
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-ec", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: exam-postgres-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: exam-board
+  namespace: tap-exam
+spec:
+  type: NodePort
+  selector:
+    app: exam-board
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+      nodePort: 30086
