@@ -1,0 +1,112 @@
+name: TAP — deploy a verified GHCR image
+
+"on":
+  workflow_dispatch:
+    inputs:
+      image_commit:
+        description: "Полный SHA коммита из сводки CI"
+        required: true
+        type: string
+      image_digest:
+        description: "Digest из сводки CI в формате sha256:..."
+        required: true
+        type: string
+      promote_production:
+        description: "После успешного staging запустить production"
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tap-k3s-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify_image:
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      packages: read
+    outputs:
+      image: ${{ steps.verify.outputs.image }}
+    steps:
+      - name: Check the published digest of the given commit
+        id: verify
+        shell: bash
+        env:
+          CI_COMMIT: ${{ inputs.image_commit }}
+          CI_DIGEST: ${{ inputs.image_digest }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$CI_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo 'Enter a complete commit SHA.' >&2; exit 2; }
+          [[ "$CI_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo 'Enter the SHA256 digest.' >&2; exit 2; }
+          umask 077
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          actual="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:$CI_COMMIT")"
+          [[ "$actual" == "$CI_DIGEST" ]] || { echo 'This digest does not match the commit tag in GHCR.' >&2; exit 1; }
+          printf 'image=%s@%s\n' "$image" "$actual" >> "$GITHUB_OUTPUT"
+
+  deploy_staging:
+    needs: verify_image
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Deploy to tap-staging
+        shell: bash
+        env:
+          KUBE_CONTEXT: ${{ vars.KUBE_CONTEXT }}
+          KUBECTL_VERSION: ${{ vars.KUBECTL_VERSION }}
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}
+          IMAGE_BY_DIGEST: ${{ needs.verify_image.outputs.image }}
+        run: |
+          set -euo pipefail
+          : "${KUBECONFIG_B64:?Configure the staging environment secret}" "${KUBE_CONTEXT:?}" "${KUBECTL_VERSION:?}" "${IMAGE_BY_DIGEST:?}"
+          umask 077
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf -- "$tmpdir"' EXIT
+          printf '%s' "$KUBECONFIG_B64" | base64 --decode > "$tmpdir/kubeconfig"
+          unset KUBECONFIG_B64
+          LAB7/scripts/install-kubectl.sh "$KUBECTL_VERSION" "$tmpdir/kubectl"
+          PATH="$tmpdir:$PATH" KUBECONFIG="$tmpdir/kubeconfig" \
+            LAB7/scripts/deploy.sh "$KUBE_CONTEXT" tap-staging "$IMAGE_BY_DIGEST"
+
+  deploy_production:
+    if: inputs.promote_production
+    needs: [verify_image, deploy_staging]
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Deploy to tap-production
+        shell: bash
+        env:
+          KUBE_CONTEXT: ${{ vars.KUBE_CONTEXT }}
+          KUBECTL_VERSION: ${{ vars.KUBECTL_VERSION }}
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}
+          IMAGE_BY_DIGEST: ${{ needs.verify_image.outputs.image }}
+        run: |
+          set -euo pipefail
+          : "${KUBECONFIG_B64:?Configure the production environment secret}" "${KUBE_CONTEXT:?}" "${KUBECTL_VERSION:?}" "${IMAGE_BY_DIGEST:?}"
+          umask 077
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf -- "$tmpdir"' EXIT
+          printf '%s' "$KUBECONFIG_B64" | base64 --decode > "$tmpdir/kubeconfig"
+          unset KUBECONFIG_B64
+          LAB7/scripts/install-kubectl.sh "$KUBECTL_VERSION" "$tmpdir/kubectl"
+          PATH="$tmpdir:$PATH" KUBECONFIG="$tmpdir/kubeconfig" \
+            LAB7/scripts/deploy.sh "$KUBE_CONTEXT" tap-production "$IMAGE_BY_DIGEST"

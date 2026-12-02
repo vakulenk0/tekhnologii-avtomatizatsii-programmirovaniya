@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test_and_build:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.TAP_ARCH == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -35,8 +35,15 @@ jobs:
           python manage.py check
           python manage.py makemigrations --check --dry-run
           python manage.py test
+      - name: Check the finite workflow model
+        run: |
+          python -m unittest discover -s MODEL_CHECKING -p 'test_*.py'
+          python MODEL_CHECKING/check_model.py --tasks 3
       - name: Build Docker image
-        run: docker build -f LAB4/Dockerfile -t "tap-board:${GITHUB_SHA}" LAB2/app
+        run: |
+          docker build --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -f LAB4/Dockerfile -t "tap-board:${GITHUB_SHA}" LAB2/app
       - name: Smoke test of the packaged image
         shell: bash
         run: |
@@ -49,3 +56,56 @@ jobs:
           address="$(docker port "$container" 8000/tcp)"
           curl -fsS --max-time 5 --retry 12 --retry-connrefused --retry-delay 2 "http://$address/healthz/"
           curl -fsS --max-time 5 --output /dev/null "http://$address/"
+      - name: Export the already-tested image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PUBLISH_IMAGE == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker image save "tap-board:${GITHUB_SHA}" | gzip -1 > "${RUNNER_TEMP}/tap-board.tar.gz"
+      - name: Pass image to publisher
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PUBLISH_IMAGE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tap-board-${{ github.sha }}
+          path: ${{ runner.temp }}/tap-board.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+          compression-level: 0
+
+  publish_ghcr:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PUBLISH_IMAGE == 'true'
+    needs: test_and_build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tap-board-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - name: Publish tested image and record digest
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="$image:$GITHUB_SHA"
+          docker image load --input "${RUNNER_TEMP}/tap-board.tar.gz"
+          local_config="$(docker image inspect --format '{{.Id}}' "tap-board:$GITHUB_SHA")"
+          docker image tag "tap-board:$GITHUB_SHA" "$tag"
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          docker image push "$tag"
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$tag")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          pushed_config="$(docker buildx imagetools inspect --raw "$image@$digest" | jq -er '.config.digest')"
+          [[ "$pushed_config" == "$local_config" ]]
+          printf 'IMAGE_BY_DIGEST=%s@%s\n' "$image" "$digest"
+          printf '### Проверенный образ\n\nКоммит: `%s`\n\nОбраз: `%s@%s`\n' \
+            "$GITHUB_SHA" "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"

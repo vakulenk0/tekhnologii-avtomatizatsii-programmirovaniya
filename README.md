@@ -10,7 +10,7 @@
 | ЛР4 · Образ и контейнер | [файлы](LAB4/) · [отчёт](LAB4/REPORT.md) | сборка образа Python, запуск Django и HTTP-проверка |
 | ЛР5 · Хранение и сеть | [файлы](LAB5/) · [отчёт](LAB5/REPORT.md) | PostgreSQL, именованный том, приватная сеть, подмена шаблона через bind mount |
 | ЛР6 · k3s | [файлы](LAB6/) · [отчёт](LAB6/REPORT.md) | k9s, Pod с Django и PostgreSQL, Service и сохранение данных после замены Pod |
-| ЛР7 · CI/CD | [файлы](LAB7/) · [отчёт](LAB7/REPORT.md) | тесты, сборка образа, staging и ручное продвижение в production |
+| ЛР7 · CI/CD | [файлы](LAB7/) · [отчёт](LAB7/REPORT.md) | GitHub Actions, тесты, сборка образа, staging и ручное продвижение в production |
 | ПР · Риски | [отчёт](PRACTICE/REPORT.md) | 16 рисков, ранжирование, карта и меры |
 | Model Checking · Доклад | [слайды](MODEL_CHECKING/TALK.md) · [текст выступления](MODEL_CHECKING/SPEAKER_NOTES.md) | конечная модель, контрпример и применение в разработке |
 | Model Checking · ИЗ | [отчёт](MODEL_CHECKING/REPORT.md) · [проверка](MODEL_CHECKING/check_model.py) | полный обход конечной модели и обнаружение внесённого дефекта |

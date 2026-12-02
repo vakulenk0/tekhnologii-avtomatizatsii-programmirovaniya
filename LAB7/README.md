@@ -1,161 +1,50 @@
-# ЛР №7 — CI/CD: тесты, сборка, доставка и два окружения
+# ЛР №7 — CI/CD на GitHub Actions
 
-## Что делает CI/CD
+Учебный конвейер: автоматические проверки → сборка и HTTP-проверка контейнера → опциональная публикация этого же образа в GitHub Container Registry → управляемая доставка по точному digest в два окружения.
 
-| Шаг | Условие | Результат |
-|---|---|---|
-| Тестирование | pipeline в GitLab либо push / pull request в GitHub | Django checks, проверка наличия миграций, тесты приложения на SQLite. |
-| Сборка и упаковка | проверки прошли; GitLab публикует из ветки `main`, назначенной веткой по умолчанию | Docker-образ с тегом коммита; GitLab Container Registry возвращает точный digest, который job передаёт как dotenv-артефакт. |
-| Staging | в `main` при `DEPLOY_ENABLED=true`, ручной запуск | Образ с переданным digest применяется в `tap-staging`; job ждёт успешный rollout (готовность проверяет HTTP-страница `/`, читающая БД) и сверяет образ в Deployment. |
-| Production | staging успешен, ручное подтверждение | Тот же digest применяется в `tap-production`, без повторной сборки. |
+## 1. Запустить CI
 
-Окружения используют разные namespace, Secret и PVC. Даже на одном учебном
-кластере данные staging и production не общие. Имя production здесь обозначает
-учебное окружение: в каждом стенде один Pod с Django и PostgreSQL, а
-`Recreate` предполагает короткую остановку при обновлении.
-GitHub Actions проверяет ещё и работу HTTP `/healthz/` и `/` внутри собранного
-образа; развёртывание настроено через GitLab CI.
+1. Опубликуйте существующую ветку `main` в GitHub-репозиторий `labs`. На вкладке **Actions** откройте workflow **TAP — tests and Docker image** из [.github/workflows/ci.yml](../.github/workflows/ci.yml).
+2. Убедитесь, что проходят проверки Django, Model Checking, сборка и проверка URL `/` и `/healthz/` внутри контейнера. Для тестов и сборки не нужны секреты кластера.
+3. Если для k3s нужен публикуемый образ, установите переменную репозитория `PUBLISH_IMAGE=true` в **Settings → Secrets and variables → Actions → Variables**. Следующий запуск с `main` (push или **Run workflow**) загрузит именно протестированный образ. В сводке **Summary** появится ссылка вида `ghcr.io/<владелец>/labs@sha256:…`. Package изначально может быть закрытым; видимость пакета настраивается отдельно от видимости репозитория.
+4. На arm64-узле, например Debian-ВМ на Mac с Apple Silicon, установите переменную `TAP_ARCH=arm64` перед сборкой. Если GitHub-hosted ARM runner недоступен для этого репозитория, использовать отдельный стенд/runner подходящей архитектуры или собирать и проверять целевой образ непосредственно на своей ВМ. Для узла x86-64 оставьте настройку пустой.
 
-## 1. Установить и зарегистрировать GitLab Runner на целевой ВМ
+## 2. Доставка в два окружения (нужен работающий k3s)
 
-1. Создайте проект GitLab и включите Container Registry. В **Settings →
-   CI/CD → Runners** создайте project runner с тегом `tap-lab` и сохраните
-   выданный GitLab токен регистрации для локального ввода. В git и отчёт
-   токен не помещать.
-2. На целевой Debian-ВМ с Docker установите GitLab Runner из
-   [официального репозитория](https://docs.gitlab.com/runner/install/linux-repository/):
+Одному проверенному digest соответствуют два отдельных namespace — `tap-staging` и `tap-production`, у каждого свои настройки, секреты и PVC. Подготовьте кластер из [ЛР №6](../LAB6/). Из корня проекта локально, с правильным `CONTEXT`, один раз для каждого namespace:
 
-```sh
-curl --proto '=https' --tlsv1.2 -fSL \
-  https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh \
-  -o /tmp/gitlab-runner-repo.sh
-less /tmp/gitlab-runner-repo.sh
-sudo bash /tmp/gitlab-runner-repo.sh
-sudo apt-get install -y gitlab-runner
-sudo gitlab-runner register
-```
-
-   При регистрации введите URL учебного GitLab и токен в интерактивное
-   приглашение, выберите исполнитель `docker`, базовый образ
-   `python:3.12-slim-bookworm`. Runner должен быть отдельным для проекта,
-   с поддержкой rootless BuildKit, без запуска задач от посторонних проектов.
-
-```sh
-sudo gitlab-runner verify
-sudo systemctl status gitlab-runner --no-pager
-```
-
-   Проверьте статус **Online** и тег `tap-lab` в интерфейсе GitLab. Если
-   университет предоставляет runner с заданным тегом, настройку
-   `default.tags` в `.gitlab-ci.yml` согласуйте с преподавателем.
-3. Загрузите корень репозитория (включая `.gitlab-ci.yml`) в ветку `main`
-   и назначьте её веткой по умолчанию. На странице **Build → Pipelines** проверьте `test_django` и
-   `package_image`, наличие образа в Registry и артефакт `tap-image.env`
-   со строкой `TAP_PACKAGED_IMAGE=...@sha256:...`.
-4. По умолчанию BuildKit собирает образ для архитектуры runner, поэтому
-   используйте runner той же архитектуры, что и узел k3s.
-
-На GitHub репозиторий откроет проверки из `.github/workflows/ci.yml` после
-push. Они не требуют публикации образа, подключения к кластеру или секрета
-из учётной записи.
-
-## 2. Подготовка окружений к развёртыванию
-
-Настройте [агента GitLab для Kubernetes](https://docs.gitlab.com/user/clusters/agent/ci_cd_workflow/)
-на учебном кластере k3s. Можно использовать один кластер и один разрешённый
-контекст для двух отдельных namespace. Дайте CI права только на создание,
-чтение и обновление Deployment, Service и PVC в этих namespace; rollout требует
-также наблюдения за Deployment. Секреты создаёт оператор кластера, не job CI.
-Оставьте ветку по умолчанию защищённой; если инстанс поддерживает защищённые
-окружения, ограничьте запуск production уполномоченным пользователем.
-
-Для каждого окружения явно укажите правильные `CONTEXT` и `NS` в терминале
-оператора (`NS=tap-staging` или `NS=tap-production`), затем выполните один раз:
-
-```sh
+```bash
+NS=tap-staging  # затем отдельно tap-production
 kubectl --context "$CONTEXT" create namespace "$NS"
 python3 -c 'import secrets; [print(k + "=" + secrets.token_hex(32)) for k in ("DJANGO_SECRET_KEY", "POSTGRES_PASSWORD")]' |
   kubectl --context "$CONTEXT" -n "$NS" create secret generic tap-app --from-env-file=/dev/stdin
 ```
 
-Отдельно создайте в каждом namespace pull secret `tap-registry` типа
-`kubernetes.io/dockerconfigjson`. Используйте GitLab Deploy Token только с
-правом `read_registry`, а не пароль от учётной записи или временный пароль job.
-Ниже команда принимает уже созданный локальный Docker config с этими
-учётными данными, без вывода секрета:
+Если GHCR-пакет закрытый, в каждом namespace также нужен pull secret **tap-registry**. Создайте его из Docker config, содержащего только доступ на чтение соответствующего GHCR-пакета. Не публикуйте этот файл:
 
-```sh
+```bash
 kubectl --context "$CONTEXT" -n "$NS" create secret generic tap-registry \
-  --type=kubernetes.io/dockerconfigjson \
-  --from-file=.dockerconfigjson="$REGISTRY_AUTH_FILE"
+  --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson="$REGISTRY_AUTH_FILE"
 ```
 
-В **Settings → CI/CD → Variables** задайте:
+- **Стэнд доступен только локально.** Не открывайте Kubernetes API в интернет ради задания. Возьмите digest из сводки CI и с доверенного терминала выполните `LAB7/scripts/deploy.sh "$CONTEXT" tap-staging "$IMAGE_BY_DIGEST"`. После проверки повторите с `tap-production` и **тем же** значением `IMAGE_BY_DIGEST`. Это ручная доставка артефакта, не запуск автоматического GitHub-деплоя.
+- **Есть согласованный доступ из GitHub Actions.** В **Settings → Environments** создайте `staging` и `production` и ограничьте доступ к ним веткой `main`. В каждом Environment задайте переменные `KUBE_CONTEXT`, `KUBECTL_VERSION` и отдельный секрет `KUBECONFIG_B64` (base64 от ограниченного kubeconfig; base64 не заменяет хранение в секретах). Каждому credential давать права лишь на deploy-объекты его namespace; не использовать административный kubeconfig k3s. Для production включите required reviewers, если это поддерживает репозиторий. Установите переменную репозитория `DEPLOY_ENABLED=true`. На `main` вручную запустите **TAP — deploy a verified GHCR image** из [.github/workflows/deploy.yml](../.github/workflows/deploy.yml). Укажите из CI полный SHA коммита и `sha256:…`. Workflow сверит digest с образом в GHCR; опция **promote_production** разрешит production только после успешного staging.
 
-- `DEPLOY_ENABLED`: `true` только после настройки кластера;
-- `KUBE_CONTEXT_STAGING` и `KUBE_CONTEXT_PRODUCTION`: имена контекстов агента
-  в формате `ПУТЬ_ПРОЕКТА_АГЕНТА:ИМЯ_АГЕНТА`;
-- `KUBECTL_VERSION`: точная версия вида `vMAJOR.MINOR.PATCH`, совместимая
-  с кластером (проще указать ту же minor-версию, что у его API server).
-  Скрипт загрузки сверяет SHA256 официального бинарника.
+После доставки проверьте rollout, точный образ и HTTP. Пример проверки каждого окружения:
 
-## 3. Демонстрация автоматического развёртывания
-
-1. Выполнить изменение по индивидуальному заданию преподавателя и отправить
-   его отдельным коммитом в `main`. Добавить тест, если изменение
-   затрагивает поведение приложения. Использовать merge request только
-   если это согласовано с преподавателем; итоговый коммит должен попасть
-   в `main`. Открыть pipeline этого коммита и после сборки запустить
-   `deploy_staging` вручную, дождаться его успеха и проверить приложение.
-2. Запустить `deploy_production` вручную. В обоих выводах должна быть
-   строка `Deployment image verified:` с одинаковым digest.
-3. С терминала, где есть доступ к окружениям, получить фактические состояния
-   Deployment и PVC (контексты используются из настроек оператора):
-
-```sh
-kubectl --context "$STAGING_CONTEXT" -n tap-staging get deployment,pod,pvc -o wide
-kubectl --context "$PRODUCTION_CONTEXT" -n tap-production get deployment,pod,pvc -o wide
-```
-
-4. Для проверки HTTP поднимите два локальных port-forward в отдельных
-   терминалах и затем запросите оба адреса:
-
-```sh
-kubectl --context "$STAGING_CONTEXT" -n tap-staging port-forward service/vakulenko-app 8001:8000
-kubectl --context "$PRODUCTION_CONTEXT" -n tap-production port-forward service/vakulenko-app 8002:8000
-```
-
-```sh
+```bash
+kubectl --context "$CONTEXT" -n "$NS" rollout status deployment/vakulenko-app
+kubectl --context "$CONTEXT" -n "$NS" get deployment vakulenko-app -o jsonpath='{.spec.template.spec.containers[?(@.name=="vakulenko-web")].image}'
+kubectl --context "$CONTEXT" -n "$NS" port-forward service/vakulenko-app 8001:8000
+# Во втором терминале:
 curl -fsS http://127.0.0.1:8001/healthz/
-curl -fsS http://127.0.0.1:8002/healthz/
 ```
 
-В отчёт приложите содержимое `.gitlab-ci.yml`, реальный снимок репозитория и
-зарегистрированного runner, скриншоты pipeline, оба digest и вывод проверки
-окружений. Покажите индивидуальное изменение до и после доставки. GitHub
-Actions дополняет проверку, но не заменяет зарегистрированный GitLab Runner
-и результаты развёртывания по заданию.
+## 3. Что показать
 
-Если нужно повторить развёртывание вручную, из корня репозитория запустите
-`LAB7/scripts/deploy.sh "$CONTEXT" "$NS" "$IMAGE_BY_DIGEST"` для
-существующего доступного образа. Скрипт принимает только ссылку по SHA256
-и отказывается применять её в посторонний namespace.
+В отдельном коммите на `main` реализуйте задание преподавателя; если разрешено выбирать, пример — фильтр задач по статусу с автотестом. Покажите изменение, вкладку Actions с фактическим прогоном, сборку и digest, затем успешный rollout в обоих окружениях. Приложите ссылки и скриншоты только после реального запуска. Файл старого варианта GitLab не участвует в работе GitHub Actions.
 
-Если новая версия не готова, посмотрите `kubectl ... describe deployment
-vakulenko-app` и события Pod. Для отката образа, убедившись в совместимости
-миграций и сохранив данные, выполните для нужного окружения:
-
-```sh
-kubectl --context "$CONTEXT" -n "$NS" rollout undo deployment/vakulenko-app
-kubectl --context "$CONTEXT" -n "$NS" rollout status deployment/vakulenko-app --timeout=300s
-```
-
-Откат Deployment меняет конфигурацию приложения, но не откатывает данные
-и схему PostgreSQL. Для первого развёртывания предыдущей версии для отката нет.
-
-**Источники:** [rootless BuildKit в GitLab](https://docs.gitlab.com/ci/docker/using_buildkit/),
-[BuildKit: метаданные образа](https://github.com/moby/buildkit#metadata),
-[агент GitLab](https://docs.gitlab.com/user/clusters/agent/ci_cd_workflow/),
-[регистрация GitLab Runner](https://docs.gitlab.com/runner/register/),
-[проверка бинарника kubectl](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/),
-[GitHub Actions](https://docs.github.com/en/actions).
+**Документация:** [GitHub Actions](https://docs.github.com/en/actions),
+[GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry),
+[окружения GitHub](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment),
+[установка kubectl](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/).

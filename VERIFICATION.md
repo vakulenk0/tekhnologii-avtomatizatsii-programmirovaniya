@@ -11,8 +11,9 @@
 | Скрипты | `bash -n` для всех `.sh` | Код 0. |
 | ЛР4–7: конфигурация | Локальный разбор Compose/Kubernetes YAML и проверка связей путей, сервисов, томов и переменных окружения | Файлы читаются как YAML; ожидаемые ссылки на исходники, настройки и контракты присутствуют. Не означает запуск Docker/Compose или k3s. |
 | ЛР7: обёртка развёртывания | `LAB7/scripts/test-deploy.sh` | Код 0, 4 сценария со специально подставленной командой kubectl: корректный digest, чужой namespace/изменяемый тег, несовпадение после рендера, несовпадение после rollout. Реальный кластер не затрагивался. |
+| ЛР7: GitHub Actions | Локальный разбор workflow и проверка синтаксиса shell-блоков | YAML и Bash разобраны успешно. Права публикации выдаются отдельной задаче; публикация требует явного включения. Удалённый workflow и развёртывание не запускались. |
 | Model Checking | `python3 MODEL_CHECKING/check_model.py --tasks 3` | Код 0, `PASS tasks=3 states=64 transitions=144 non_stuttering_steps_to_complete=9`. |
 | Model Checking: контрольный дефект | Та же команда с `--simulate-defect` | **Ожидаемый код 1**: `forbidden transition`, трасса `absent → open → done`. Исходники приложения не менялись. |
 | Model Checking: тесты | `python3 -m unittest discover -s MODEL_CHECKING -p 'test_*.py'` | Код 0; 3 теста, `OK`. |
 
-Всё, что возможно без Docker и кластера, можно повторить из корня командой `PYTHON_BIN=LAB2/app/.venv-tap-board/bin/python scripts/check-local.sh` после установки зависимостей. Полные результаты проверки Docker, PostgreSQL в контейнере, Debian VM, k9s, удалённого Git и GitLab Pipeline нужно получить на фактическом учебном стенде; для них в отчётах перечислены критерии и артефакты. Скриншоты не заменены макетами.
+Всё, что возможно без Docker и кластера, можно повторить из корня командой `PYTHON_BIN=LAB2/app/.venv-tap-board/bin/python scripts/check-local.sh` после установки зависимостей. Полные результаты проверки Docker, PostgreSQL в контейнере, Debian VM, k9s, удалённого Git и GitHub Actions нужно получить на фактическом учебном стенде; для них в отчётах перечислены критерии и артефакты. Скриншоты не заменены макетами.
