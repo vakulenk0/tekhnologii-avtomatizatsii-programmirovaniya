@@ -1,8 +1,8 @@
 # ЛР №4 — Dockerfile и Docker Compose
 
-`Dockerfile` берёт официальный стартовый образ Python 3.12 slim-bookworm, устанавливает зависимости из ЛР №2 и копирует приложение в `/app`. Контейнер запускается как UID/GID 10001: сначала Django применяет миграции, затем Gunicorn слушает порт 8000. SQLite хранится в отдельном именованном томе. В образе нет секретов.
+Образ собирается на основе `python:3.12-slim-bookworm` из исходников ЛР2. При запуске Django применяет миграции, затем Gunicorn слушает порт 8000 от UID/GID 10001. SQLite хранится в томе `app_data`, а секрет Django передаётся при запуске.
 
-Из папки `LAB4` (на учебной машине с Docker и Compose v2, при необходимости добавьте `sudo` перед `docker`):
+Выполните из `LAB4` на ВМ с Docker и Compose v2. Если доступ к Docker настроен через `sudo`, добавьте его к командам `docker`:
 ```bash
 if [ ! -e .env ]; then
   (umask 077; printf 'DJANGO_SECRET_KEY=%s\nWEB_PORT=8000\n' "$(openssl rand -hex 32)" > .env)
@@ -13,15 +13,15 @@ docker compose ps
 curl -fsS http://127.0.0.1:8000/healthz/
 docker compose exec -T web id
 ```
-Откройте [доску задач](http://127.0.0.1:8000/) в браузере, добавьте одну задачу, переведите её в работу и затем завершите. Если Docker работает на ВМ, откройте в отдельном терминале SSH-проброс (подставьте адрес и пользователя): `ssh -N -L 8000:127.0.0.1:8000 USER@IP_ВМ`, после чего откройте тот же URL на хосте.
+На [доске задач](http://127.0.0.1:8000/) создайте задачу, переведите её в «В работе», затем в «Готово». Чтобы открыть страницу на хосте, пробросьте порт ВМ в отдельном терминале: `ssh -N -L 8000:127.0.0.1:8000 USER@IP_ВМ`.
 
 Для проверки сборки без Compose **из корня репозитория**: `docker build -t tap-board:lab4 -f LAB4/Dockerfile LAB2/app`.
 
-**Подтверждение:** строка `healthy` в `docker compose ps`, HTTP 200 с JSON `{"status":"ok"}` (пробелы в JSON могут отличаться), вывод `id` с UID 10001 и скриншот доски. `docker compose down` завершает работу, не удаляя том с тестовыми задачами.
+Для отчёта сохраните статус `healthy`, ответ HTTP 200 с `{"status":"ok"}`, вывод `id` с UID 10001 и скриншот доски. Команда `docker compose down` останавливает сервис, не удаляя том с задачами.
 
 ## Публикация в Docker Hub (§4.4.5)
 
-В учебной ВМ после клонирования `labs` с GitHub сначала снимите экран каталога клона и ветки `main`. Создайте репозиторий образов в Docker Hub и авторизуйтесь штатной командой `docker login` (не помещайте пароль или токен в Git). Из `LAB4`:
+Клонируйте [репозиторий проекта](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya) на ВМ и сохраните скриншот каталога и ветки `main`. Войдите в Docker Hub через `docker login`; пароль или токен не добавляйте в Git. Из `LAB4`:
 ```bash
 export TAP_IMAGE='docker.io/ДОКЕРХАБ_ИМЯ/tap-board:lab4'  # подставить реальное имя
 docker compose build web
@@ -29,4 +29,4 @@ docker push "$TAP_IMAGE"
 docker compose up -d --no-build --pull always --wait
 curl -fsS http://127.0.0.1:8000/healthz/
 ```
-Локальная архитектура образа совпадает с архитектурой ВМ. Для одновременной поддержки arm64 и amd64 используйте настроенный Buildx и `docker buildx build --platform linux/arm64,linux/amd64 -t "$TAP_IMAGE" -f ../LAB4/Dockerfile ../LAB2/app --push` вместо локального build/push. После публикации приложите скриншот страницы Docker Hub (владелец, тег), Dockerfile, Compose, исходники `LAB2/app/board/views.py` и `LAB2/app/board/templates/board/index.html` и ссылку на учебный `labs.git`. Из-за несогласованной нумерации в подпункте 4 §4.4.5 файлы положены в `LAB4` по §4.4.7, не в `LAB3`.
+Обычная сборка создаёт образ для архитектуры ВМ. Если нужны и arm64, и amd64, вместо локальной сборки и отправки используйте настроенный Buildx: `docker buildx build --platform linux/arm64,linux/amd64 -t "$TAP_IMAGE" -f ../LAB4/Dockerfile ../LAB2/app --push`. К отчёту приложите скриншот Docker Hub с владельцем и тегом, Dockerfile, Compose, `LAB2/app/board/views.py`, `LAB2/app/board/templates/board/index.html` и [ссылку на репозиторий](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya). Файлы этой работы лежат в `LAB4` по §4.4.7; номер `LAB3` в подпункте 4 §4.4.5 не совпадает с этим указанием.

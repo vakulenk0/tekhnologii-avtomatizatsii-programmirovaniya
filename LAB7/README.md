@@ -1,17 +1,35 @@
 # ЛР №7 — CI/CD на GitHub Actions
 
-Учебный конвейер: автоматические проверки → сборка и HTTP-проверка контейнера → опциональная публикация этого же образа в GitHub Container Registry → управляемая доставка по точному digest в два окружения.
+GitHub Actions проверяет код, собирает Docker-образ и запускает его, чтобы
+проверить ответы по HTTP. Публикация в GitHub Container Registry (GHCR) и
+развёртывание в k3s включаются отдельно. На staging и production должен
+попасть один и тот же образ, указанный по digest.
 
-## 1. Запустить CI
+## 1. Проверки в GitHub Actions
 
-1. Опубликуйте существующую ветку `main` в GitHub-репозиторий `labs`. На вкладке **Actions** откройте workflow **TAP — tests and Docker image** из [.github/workflows/ci.yml](../.github/workflows/ci.yml).
-2. Убедитесь, что проходят проверки Django, Model Checking, сборка и проверка URL `/` и `/healthz/` внутри контейнера. Для тестов и сборки не нужны секреты кластера.
-3. Если для k3s нужен публикуемый образ, установите переменную репозитория `PUBLISH_IMAGE=true` в **Settings → Secrets and variables → Actions → Variables**. Следующий запуск с `main` (push или **Run workflow**) загрузит именно протестированный образ. В сводке **Summary** появится ссылка вида `ghcr.io/<владелец>/labs@sha256:…`. Package изначально может быть закрытым; видимость пакета настраивается отдельно от видимости репозитория.
-4. На arm64-узле, например Debian-ВМ на Mac с Apple Silicon, установите переменную `TAP_ARCH=arm64` перед сборкой. Если GitHub-hosted ARM runner недоступен для этого репозитория, использовать отдельный стенд/runner подходящей архитектуры или собирать и проверять целевой образ непосредственно на своей ВМ. Для узла x86-64 оставьте настройку пустой.
+На вкладке **Actions** откройте **TAP — tests and Docker image**. Конфигурация
+находится в [.github/workflows/ci.yml](../.github/workflows/ci.yml).
+В [прогоне на коммите `b85961b`](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/actions/runs/46833663994)
+прошли проверки Django и Model Checking, сборка контейнера и запросы к
+`/` и `/healthz/`. Для этих шагов не нужен доступ к кластеру.
+
+Если образ нужен в реестре, задайте `PUBLISH_IMAGE=true` в
+**Settings → Secrets and variables → Actions → Variables**. Затем запустите
+workflow из `main` через push или **Run workflow**. На этапе публикации
+появится тот же образ, который прошёл проверку контейнера. Ссылка вида
+`ghcr.io/<владелец>/<репозиторий>@sha256:…` будет в **Summary**. Настройка
+видимости пакета выполняется отдельно от настройки репозитория.
+
+Для ВМ на arm64, например Debian на Mac с Apple Silicon, перед сборкой задайте
+`TAP_ARCH=arm64`. Для x86-64 переменную можно не задавать. Если ARM runner
+недоступен, соберите и проверьте образ на ВМ подходящей архитектуры.
 
 ## 2. Доставка в два окружения (нужен работающий k3s)
 
-Одному проверенному digest соответствуют два отдельных namespace — `tap-staging` и `tap-production`, у каждого свои настройки, секреты и PVC. Подготовьте кластер из [ЛР №6](../LAB6/). Из корня проекта локально, с правильным `CONTEXT`, один раз для каждого namespace:
+Используйте кластер из [ЛР №6](../LAB6/). У каждого стенда своё пространство
+имён (`tap-staging` или `tap-production`), свои секреты и тома. Из корня
+проекта выполните команды по разу для каждого окружения. В переменной
+`CONTEXT` должен быть контекст учебного кластера:
 
 ```bash
 NS=tap-staging  # затем отдельно tap-production
@@ -20,17 +38,40 @@ python3 -c 'import secrets; [print(k + "=" + secrets.token_hex(32)) for k in ("D
   kubectl --context "$CONTEXT" -n "$NS" create secret generic tap-app --from-env-file=/dev/stdin
 ```
 
-Если GHCR-пакет закрытый, в каждом namespace также нужен pull secret **tap-registry**. Создайте его из Docker config, содержащего только доступ на чтение соответствующего GHCR-пакета. Не публикуйте этот файл:
+Для закрытого GHCR-пакета создайте в каждом пространстве имён Secret
+**tap-registry**. Используйте локальный Docker config с доступом на чтение
+этого пакета; сам файл не добавляйте в Git:
 
 ```bash
 kubectl --context "$CONTEXT" -n "$NS" create secret generic tap-registry \
   --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson="$REGISTRY_AUTH_FILE"
 ```
 
-- **Стэнд доступен только локально.** Не открывайте Kubernetes API в интернет ради задания. Возьмите digest из сводки CI и с доверенного терминала выполните `LAB7/scripts/deploy.sh "$CONTEXT" tap-staging "$IMAGE_BY_DIGEST"`. После проверки повторите с `tap-production` и **тем же** значением `IMAGE_BY_DIGEST`. Это ручная доставка артефакта, не запуск автоматического GitHub-деплоя.
-- **Есть согласованный доступ из GitHub Actions.** В **Settings → Environments** создайте `staging` и `production` и ограничьте доступ к ним веткой `main`. В каждом Environment задайте переменные `KUBE_CONTEXT`, `KUBECTL_VERSION` и отдельный секрет `KUBECONFIG_B64` (base64 от ограниченного kubeconfig; base64 не заменяет хранение в секретах). Каждому credential давать права лишь на deploy-объекты его namespace; не использовать административный kubeconfig k3s. Для production включите required reviewers, если это поддерживает репозиторий. Установите переменную репозитория `DEPLOY_ENABLED=true`. На `main` вручную запустите **TAP — deploy a verified GHCR image** из [.github/workflows/deploy.yml](../.github/workflows/deploy.yml). Укажите из CI полный SHA коммита и `sha256:…`. Workflow сверит digest с образом в GHCR; опция **promote_production** разрешит production только после успешного staging.
+**Если стенд доступен только локально.** Скопируйте полную ссылку на образ из
+сводки CI и с терминала, у которого уже есть доступ к кластеру, выполните
+`LAB7/scripts/deploy.sh "$CONTEXT" tap-staging "$IMAGE_BY_DIGEST"`. Проверьте
+staging, затем повторите для `tap-production` с тем же
+`IMAGE_BY_DIGEST`. Это ручное развёртывание: открывать Kubernetes API
+для GitHub Actions здесь не требуется.
 
-После доставки проверьте rollout, точный образ и HTTP. Пример проверки каждого окружения:
+**Если GitHub Actions уже может подключиться к стенду.** В
+**Settings → Environments** создайте `staging` и `production`, разрешите
+развёртывание из `main`. Для каждого окружения задайте `KUBE_CONTEXT`,
+`KUBECTL_VERSION` и свой секрет `KUBECONFIG_B64`. В секрет помещается
+kubeconfig в base64 с правами только на объекты своего пространства имён.
+Административный kubeconfig k3s здесь не нужен, а base64 сам по себе данные
+не защищает. Если настройки репозитория позволяют, включите обязательное
+подтверждение для production.
+
+Задайте переменную репозитория `DEPLOY_ENABLED=true` и на `main` нажмите
+**Run workflow** для **TAP — deploy a verified GHCR image** из
+[.github/workflows/deploy.yml](../.github/workflows/deploy.yml).
+Введите полный SHA коммита и digest `sha256:…` из сводки CI. Перед
+развёртыванием workflow сверит digest с тегом коммита в GHCR. Флажок
+**promote_production** разрешает второй этап только после успеха staging.
+
+В каждом окружении дождитесь завершения обновления, сверьте ссылку на образ
+и выполните HTTP-запрос:
 
 ```bash
 kubectl --context "$CONTEXT" -n "$NS" rollout status deployment/vakulenko-app
@@ -42,7 +83,12 @@ curl -fsS http://127.0.0.1:8001/healthz/
 
 ## 3. Что показать
 
-В отдельном коммите на `main` реализуйте задание преподавателя; если разрешено выбирать, пример — фильтр задач по статусу с автотестом. Покажите изменение, вкладку Actions с фактическим прогоном, сборку и digest, затем успешный rollout в обоих окружениях. Приложите ссылки и скриншоты только после реального запуска. Файл старого варианта GitLab не участвует в работе GitHub Actions.
+Индивидуальное изменение внесите отдельным коммитом в `main`. Если
+преподаватель разрешил выбрать изменение, можно добавить фильтр по статусу и
+тест для него. На защите покажите коммит и связанный с ним прогон Actions.
+Когда отработает доставка, по сводке CI и выводу kubectl покажите, что в
+staging и production развёрнут образ с одинаковым digest. Добавьте скриншот изменения в
+приложении; результаты публикации и развёртывания пока не получены.
 
 **Документация:** [GitHub Actions](https://docs.github.com/en/actions),
 [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry),
