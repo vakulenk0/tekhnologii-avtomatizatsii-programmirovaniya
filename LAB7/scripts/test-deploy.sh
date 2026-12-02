@@ -21,7 +21,7 @@ if [ "$1" = kustomize ]; then
     fi
     exit 0
 fi
-[ "$1" = --context ] && [ "$2" = demo-context ] && [ "$3" = --namespace ] && [ "$4" = tap-staging ]
+[ "$1" = --context ] && [ "$2" = demo-context ] && [ "$3" = --namespace ] && [ "$4" = tap-staging ] || exit 96
 shift 4
 case "$1" in
     apply)
@@ -31,7 +31,7 @@ case "$1" in
         [ "$2" = status ] && [ "$3" = deployment/vakulenko-app ] && [ "$4" = --timeout=300s ]
         ;;
     get)
-        [ "$2" = deployment/vakulenko-app ] && [ "$3" = -o ]
+        [ "$2" = deployment/vakulenko-app ] && [ "$3" = -o ] || exit 96
         printf '%s' "${TAP_TEST_ACTUAL:-$TAP_TEST_IMAGE}"
         ;;
     *) exit 97 ;;
@@ -58,14 +58,19 @@ fail_with() {
 : > "$TAP_TEST_LOG"
 fail_with 2 demo-context default "$TAP_TEST_IMAGE"
 fail_with 2 demo-context tap-staging registry.example.org/course/labs:latest
+multiline_image=$(printf '%s\n%s' "$TAP_TEST_IMAGE" 'unexpected second line')
+fail_with 2 demo-context tap-staging "$multiline_image"
 [ ! -s "$TAP_TEST_LOG" ]
-printf '%s\n' 'PASS unrelated namespace and mutable tag are rejected before kubectl'
+printf '%s\n' 'PASS unrelated namespace, mutable tag and multiline reference are rejected before kubectl'
 
 : > "$TAP_TEST_LOG"
 export TAP_TEST_RENDERED=registry.example.org/course/labs:wrong
 fail_with 1 demo-context tap-staging "$TAP_TEST_IMAGE"
 grep -Fq 'Rendered manifest does not contain the exact image' "$workdir/output"
-! grep -Fq 'apply -f' "$TAP_TEST_LOG"
+if grep -Fq 'apply -f' "$TAP_TEST_LOG"; then
+    printf '%s\n' 'FAIL apply called for an invalid rendered image' >&2
+    exit 1
+fi
 unset TAP_TEST_RENDERED
 printf '%s\n' 'PASS wrong rendered image is rejected before apply'
 

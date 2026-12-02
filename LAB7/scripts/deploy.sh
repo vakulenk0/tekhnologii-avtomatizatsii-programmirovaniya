@@ -13,9 +13,15 @@ case "$namespace" in
     tap-staging|tap-production) ;;
     *) printf 'Unexpected namespace: %s\n' "$namespace" >&2; exit 2 ;;
 esac
-if ! printf '%s\n' "$image" | grep -Eq '^[a-z0-9][a-z0-9.:-]*/([a-z0-9]+([._-]+[a-z0-9]+)*/)*[a-z0-9]+([._-]+[a-z0-9]+)*@sha256:[0-9a-f]{64}$'; then
+invalid_image() {
     printf 'Expected immutable registry image reference with sha256 digest.\n' >&2
     exit 2
+}
+case "$image" in
+    *[!a-z0-9._:/@-]*) invalid_image ;;
+esac
+if ! printf '%s\n' "$image" | grep -Eq '^[a-z0-9][a-z0-9.:-]*/([a-z0-9]+([._-]+[a-z0-9]+)*/)*[a-z0-9]+([._-]+[a-z0-9]+)*@sha256:[0-9a-f]{64}$'; then
+    invalid_image
 fi
 
 project=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)

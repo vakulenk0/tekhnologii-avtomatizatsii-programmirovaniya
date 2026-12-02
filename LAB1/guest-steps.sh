@@ -13,7 +13,7 @@ systemd-detect-virt --vm --quiet || { echo 'Нужна отдельная вир
   { echo 'Нужны --lab-guest, номер варианта 1–254 и имя учебного пользователя.' >&2; exit 2; }
 n=$2
 username=$3
-(( n <= 254 ))
+(( n <= 254 )) || { echo 'Номер варианта должен быть от 1 до 254.' >&2; exit 2; }
 group=$(id -gn "$username")
 uid=$(id -u "$username")
 home=$(getent passwd "$username" | cut -d: -f6)
@@ -81,7 +81,8 @@ find / \( -path /proc -o -path /sys -o -path /dev -o -path /run \) -prune -o \
 job=$!
 printf 'Фоновый find PID=%s\n' "$job"
 if ! wait "$job"; then
-  echo 'Часть путей недоступна; см. локальную диагностику find.' >&2
+  echo 'Часть путей недоступна; первые сообщения find:' >&2
+  sed -n '1,10p' "$samples/find_errors.txt" >&2
 fi
 job=''
 install -o "$username" -g "$group" -m 0600 "$samples/find_output.txt" "$home/find_output.txt"

@@ -2,10 +2,10 @@
 
 Для этой работы нужна отдельная чистая ВМ с Debian 12. Если сеть настроена через NAT и DHCP, проверьте после загрузки адрес, маршрут и DNS: `ip -brief address`, `ip route`, `getent hosts download.docker.com`.
 
-Скопируйте папку `LAB3` на ВМ и запустите там:
+Скопируйте папку `LAB3` на ВМ, перейдите в неё и выполните:
 ```bash
-sudo bash install-docker.sh --clean-lab-vm
 set -o pipefail
+sudo bash install-docker.sh --clean-lab-vm
 sudo bash verify.sh | tee docker-verify.txt
 ```
 

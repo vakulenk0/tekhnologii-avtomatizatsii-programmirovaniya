@@ -8,26 +8,29 @@
 
 ## Запуск на ВМ с Debian
 
-В каталоге `LAB5` (при необходимости добавляйте `sudo` перед командами Docker и `bash verify.sh`; тогда переносите только необходимые `LAB_TEMPLATE_DIR,TAP_IMAGE` через `sudo --preserve-env=LAB_TEMPLATE_DIR,TAP_IMAGE`):
+Из `LAB5` создайте локальный `.env`, если его ещё нет:
 ```bash
-export LAB_TEMPLATE_DIR="$(bash prepare-templates.sh)"
-sudo install -d -o 10001 -g 10001 -m 0750 "$PWD/logs/runtime"
 if [ ! -e .env ]; then
   (umask 077; printf 'DJANGO_SECRET_KEY=%s\nPOSTGRES_DB=tap\nPOSTGRES_USER=tap\nPOSTGRES_PASSWORD=%s\nWEB_PORT=8001\nLAB_VARIANT=\n' \
     "$(openssl rand -hex 32)" "$(openssl rand -hex 24)" > .env)
 fi
-# Впишите выданный вариант числом в LAB_VARIANT в .env, допустимо 1–254.
+```
+Впишите в `LAB_VARIANT` номер, выданный преподавателем (от 1 до 254). Затем в том же каталоге:
+
+```bash
+LAB_TEMPLATE_DIR="$(bash prepare-templates.sh)" && export LAB_TEMPLATE_DIR
+sudo install -d -o 10001 -g 10001 -m 0750 "$PWD/logs/runtime"
 docker compose config --quiet
 docker compose up -d --build --wait
 bash verify.sh
 ```
-Если подсеть уже занята, посмотрите список сетей на ВМ и выясните, какой сервис её использует. После правки шаблона снова запустите скрипт подготовки и перезапустите `web`, чтобы сбросить кеш шаблонов. Для просмотра страницы на хосте пробросьте порт 8001 через SSH.
+Если для Docker нужен `sudo`, перед командами `docker` и `bash verify.sh` используйте `sudo --preserve-env=LAB_TEMPLATE_DIR,TAP_IMAGE`. Если подсеть уже занята, сначала посмотрите, какой сервис её использует. После правки шаблона снова запустите скрипт подготовки и перезапустите `web`, чтобы сбросить кеш шаблонов. Для просмотра страницы на хосте пробросьте порт 8001 через SSH.
 
 При проверке на странице должна появиться пометка шаблона с хоста. `verify.sh` проверяет PostgreSQL, поля JSONL и подсеть. Чтобы проверить том, создайте задачу, выполните `docker compose down` без `-v` и запустите сервисы снова: `docker compose up -d --wait`. Задача и журнал должны остаться.
 
 ## Образ Docker Hub (§4.5.9–4.5.11)
 
-После `docker login` задайте своё имя вместо условного, затем:
+После локальной проверки войдите в Docker Hub через `docker login` и выполните из `LAB5`, подставив своё имя:
 ```bash
 export TAP_IMAGE='docker.io/ДОКЕРХАБ_ИМЯ/tap-board:lab5'
 docker compose build web
