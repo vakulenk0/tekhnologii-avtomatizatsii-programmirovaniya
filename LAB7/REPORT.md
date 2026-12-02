@@ -76,12 +76,23 @@ jobs:
         run: |
           set -eu
           container="$(docker run --detach --publish 127.0.0.1::8000 \
+            --health-interval=2s --health-start-period=15s \
             --env "DJANGO_SECRET_KEY=$(openssl rand -hex 32)" \
             --env DJANGO_DEBUG=0 --env DJANGO_ALLOWED_HOSTS=127.0.0.1 \
             "tap-board:${GITHUB_SHA}")"
           trap 'err=$?; if [ "$err" -ne 0 ]; then docker logs "$container" || true; fi; docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..45}; do
+            test "$(docker inspect --format '{{.State.Running}}' "$container")" = true
+            health="$(docker inspect --format '{{.State.Health.Status}}' "$container")"
+            case "$health" in
+              healthy) break ;;
+              unhealthy) echo 'Container health check failed.' >&2; exit 1 ;;
+              *) sleep 1 ;;
+            esac
+          done
+          test "$health" = healthy || { echo 'Container did not become ready.' >&2; exit 1; }
           address="$(docker port "$container" 8000/tcp)"
-          curl -fsS --max-time 5 --retry 12 --retry-connrefused --retry-delay 2 "http://$address/healthz/"
+          curl -fsS --max-time 5 "http://$address/healthz/"
           curl -fsS --max-time 5 --output /dev/null "http://$address/"
       - name: Export the already-tested image
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PUBLISH_IMAGE == 'true'
