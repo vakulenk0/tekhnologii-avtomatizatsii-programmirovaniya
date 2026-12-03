@@ -1,5 +1,7 @@
 # Лабораторная работа №7. Сборка и доставка приложения в GitHub Actions
 
+[Отчёт со скриншотами (Word)](REPORT.docx).
+
 Д. М. Вакуленко, группа ФИ-61
 
 ## Цель
@@ -334,3 +336,7 @@ jobs:
           PATH="$tmpdir:$PATH" KUBECONFIG="$tmpdir/kubeconfig" \
             LAB7/scripts/deploy.sh "$KUBE_CONTEXT" tap-production "$IMAGE_BY_DIGEST"
 ```
+
+## Фактический запуск
+
+В [прогоне GitHub Actions №47093933656](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/actions/runs/47093933656) из ветки `lab7-status-demo` прошли 14 тестов. Один проверенный образ доставлен в два раздельных временных окружения: staging-demo и production-demo. В обоих поднялись веб-приложение и PostgreSQL, фильтр проверен по HTTP. Фильтр демонстрационный; отдельный runner на локальном целевом стенде не регистрировался, преподавательское индивидуальное изменение не подтверждено.

@@ -94,3 +94,5 @@ staging и production развёрнут образ с одинаковым dige
 [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry),
 [окружения GitHub](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment),
 [установка kubectl](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/).
+
+[Отчёт о запуске со скриншотами (Word)](REPORT.docx).

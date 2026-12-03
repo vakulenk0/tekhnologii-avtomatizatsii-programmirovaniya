@@ -39,3 +39,5 @@ docker compose up -d --no-build --pull always --wait
 bash verify.sh
 ```
 К отчёту приложите порядок действий, листинг Compose, скриншот Docker Hub с владельцем и тегом и [адрес репозитория](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya). Скрипты, отчёт и каталоги `logs` и `templates` находятся в `LAB5` по §4.5.11. Рабочие IP-адреса и содержимое `.env` в Git не добавляйте.
+
+[Отчёт о запуске со скриншотами (Word)](REPORT.docx).

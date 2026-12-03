@@ -25,10 +25,10 @@
    [Compose](compose.yaml), [сценарий доставки](deploy.sh) и
    [сквозную проверку](probe.py) в ветке `main`. В публичном репозитории можно
    заранее создать в **Settings → Environments** `lab7-demo-staging` и
-   `lab7-demo-production`, разрешив для них только `main`. По желанию добавьте
+   `lab7-demo-production`, разрешив для них только `lab7-status-demo`. По желанию добавьте
    подтверждение для production-demo.
 3. Откройте **Actions → TAP LAB7 — two-environment delivery demo → Run workflow**,
-   выберите `main` и оставьте `promote_production` включённым для прогона обеих
+   выберите ветку `lab7-status-demo` и оставьте `promote_production` включённым для прогона обеих
    сред. Конфигурация не использует секреты репозитория, Kubeconfig,
    внешний сервер или регистрацию отдельного runner.
 4. На первом runner один раз собирается образ и проверяется Django. Затем
@@ -47,6 +47,8 @@
 и [GHCR/k3s workflow](../../.github/workflows/deploy.yml): требуется доступ к
 нужным namespace, а работа GitHub-hosted runner не означает, что он видит
 локальный кластер.
+
+[Пример фактически выполненного прогона](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/actions/runs/47093933656).
 
 ## Какие подтверждения сохранить
 

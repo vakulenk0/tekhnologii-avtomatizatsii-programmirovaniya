@@ -122,3 +122,5 @@ app.kubernetes.io/name=vakulenko-app`. Затем посмотрите логи 
 [импорт образов](https://docs.k3s.io/add-ons/import-images),
 [локальное хранилище k3s](https://docs.k3s.io/add-ons/storage),
 [Kustomize](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/).
+
+[Отчёт о запуске со скриншотами (Word)](REPORT.docx).

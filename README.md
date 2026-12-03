@@ -7,10 +7,10 @@
 | ЛР1 | [Debian 12, SSH, права и Bash](LAB1/), [отчёт со скриншотами (Word)](LAB1/REPORT.docx) · [краткий отчёт](LAB1/REPORT.md) |
 | ЛР2 | [Исходники доски задач](LAB2/app/), [отчёт со скриншотами (Word)](LAB2/REPORT.docx) · [краткий отчёт](LAB2/REPORT.md) |
 | ЛР3 | [Установка Docker Engine и Compose на Debian](LAB3/), [отчёт со скриншотами (Word)](LAB3/REPORT.docx) · [краткий отчёт](LAB3/REPORT.md) |
-| ЛР4 | [Сборка своего образа и запуск через Compose](LAB4/), [отчёт](LAB4/REPORT.md) |
-| ЛР5 | [PostgreSQL, сеть, тома, шаблоны и HTTP-журнал](LAB5/), [отчёт](LAB5/REPORT.md) |
-| ЛР6 | [Развёртывание в k3s и проверка через k9s](LAB6/), [отчёт](LAB6/REPORT.md) |
-| ЛР7 | [Сборка и тестирование в GitHub Actions](LAB7/), [отчёт](LAB7/REPORT.md) |
+| ЛР4 | [Сборка своего образа и запуск через Compose](LAB4/), [отчёт со скриншотами (Word)](LAB4/REPORT.docx) · [краткий отчёт](LAB4/REPORT.md) |
+| ЛР5 | [PostgreSQL, сеть, тома, шаблоны и HTTP-журнал](LAB5/), [отчёт со скриншотами (Word)](LAB5/REPORT.docx) · [краткий отчёт](LAB5/REPORT.md) |
+| ЛР6 | [Развёртывание в k3s и проверка через k9s](LAB6/), [отчёт со скриншотами (Word)](LAB6/REPORT.docx) · [краткий отчёт](LAB6/REPORT.md) |
+| ЛР7 | [Сборка и тестирование в GitHub Actions](LAB7/), [отчёт со скриншотами (Word)](LAB7/REPORT.docx) · [краткий отчёт](LAB7/REPORT.md) |
 | Практическая | [Оценка 16 рисков по этапам DevOps](PRACTICE/REPORT.md) |
 | Model Checking | [Слайды](MODEL_CHECKING/TALK.pptx), [текст выступления](MODEL_CHECKING/SPEAKER_NOTES.md), [индивидуальная работа](MODEL_CHECKING/REPORT.md) |
 

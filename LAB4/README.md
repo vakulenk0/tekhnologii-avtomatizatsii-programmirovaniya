@@ -30,3 +30,5 @@ docker compose up -d --no-build --pull always --wait
 curl -fsS "http://$(docker compose port web 8000)/healthz/"
 ```
 Обычная сборка создаёт образ для архитектуры ВМ. Если нужны и arm64, и amd64, вместо локальной сборки и отправки используйте настроенный Buildx: `docker buildx build --platform linux/arm64,linux/amd64 -t "$TAP_IMAGE" -f ../LAB4/Dockerfile ../LAB2/app --push`. К отчёту приложите скриншот Docker Hub с владельцем и тегом, Dockerfile, Compose, `LAB2/app/board/views.py`, `LAB2/app/board/templates/board/index.html` и [ссылку на репозиторий](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya). Файлы этой работы лежат в `LAB4` по §4.4.7; номер `LAB3` в подпункте 4 §4.4.5 не совпадает с этим указанием.
+
+[Отчёт о запуске со скриншотами (Word)](REPORT.docx).

@@ -1,6 +1,8 @@
 # Лабораторная работа №4. Dockerfile и Docker Compose
 Д. М. Вакуленко, группа ФИ-61
 
+[Отчёт со скриншотами (Word)](REPORT.docx).
+
 ## Цель
 Собрать образ для «Доски задач» из ЛР2, запустить контейнер через Compose и проверить ответ Django.
 
@@ -191,3 +193,7 @@ def healthz(request):
 </body>
 </html>
 ```
+
+## Фактический запуск
+
+На отдельной Debian 12.15 ARM64 в VirtualBox клонирован репозиторий `main` (`f59d6df`). Образ [`vakulenk0/tap-board:lab4`](https://hub.docker.com/r/vakulenk0/tap-board/tags?name=lab4) опубликован и повторно загружен перед запуском. Контейнер `healthy`, проверка HTTP — 200, UID/GID — 10001. Через форму Django задача проведена из «Новая» в «В работе» и «Готово».

@@ -24,3 +24,15 @@
 В [прогоне на коммите `b85961b`](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/actions/runs/46833663994) прошли тесты Django и модели. Docker-образ собрался, запустился и ответил на запросы к `/healthz/` и главной странице.
 
 В текущем [workflow GitHub Actions](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/actions/workflows/ci.yml) отдельно проверяются Bash-задание варианта №3 и запуск Compose для ЛР5. Это тестовый Linux-runner, а не работа на отдельной ВМ Debian. Развёртывание в k3s и публикация образов проверяются отдельно.
+
+## Прогоны для отчётов со скриншотами
+
+| Работа | Что проверено на работающем стенде |
+|---|---|
+| [ЛР1](LAB1/REPORT.docx) | Debian 12.15 ARM64 на VirtualBox, LVM, DHCP, реальный вход SSH, MC, права и скрипт варианта №3. |
+| [ЛР2](LAB2/REPORT.docx) | Реальные ответы Django с временной SQLite: создание задачи и переходы по статусам. |
+| [ЛР3](LAB3/REPORT.docx) | Отдельная Debian-ВМ: Docker 29.10.1, Compose v5.8.1, `hello-world`. |
+| [ЛР4](LAB4/REPORT.docx) | Образ `vakulenk0/tap-board:lab4` опубликован и загружен из Docker Hub, веб-контейнер healthy, UID/GID 10001, задача дошла до «Готово». |
+| [ЛР5](LAB5/REPORT.docx) | Образ `vakulenk0/tap-board:lab5` опубликован и загружен; сеть `10.20.3.0/24`, шаблон и журнал проверены. Пересоздание контейнера не удалило том PostgreSQL, задачу и журнал. |
+| [ЛР6](LAB6/REPORT.docx) | k3s через k3d на Debian ARM64, k9s, Pod 2/2 и PVC Bound. После замены Pod задача сохранилась на том же PV. |
+| [ЛР7](LAB7/REPORT.docx) | [GitHub Actions, №47093933656](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/actions/runs/47093933656): 14 тестов, демонстрационный фильтр и один образ в двух временных окружениях. Отдельный локальный runner этим прогоном не регистрировался. |
