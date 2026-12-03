@@ -1,6 +1,8 @@
 # Лабораторная работа №3. Docker в Debian 12
 Д. М. Вакуленко, группа ФИ-61
 
+[Отчёт со снимками установки Debian и работающего Docker](REPORT.docx).
+
 ## Цель
 Установить Docker Engine и плагин Docker Compose на отдельной чистой ВМ Debian 12 и запустить тестовый контейнер.
 
@@ -16,10 +18,10 @@
 |---|---|
 | `systemctl is-active docker` | `active`. |
 | `docker version` | Видны версии клиента и сервера. |
-| `docker compose version` | Плагин Compose v2 доступен. |
+| `docker compose version` | Плагин Compose доступен. |
 | `docker run --rm hello-world` | Появляется сообщение `Hello from Docker!`; контейнер завершается с кодом 0. |
 
-Локально проверен синтаксис Bash. Скрипт установки на macOS останавливается до изменений системы; проверку Docker нужно провести в Debian.
+На отдельной ВМ Debian 12.15 ARM64 в VirtualBox проверены Docker Engine 29.10.1, Compose v5.8.1 и Buildx v0.39.1. Служба `docker` активна, образ `hello-world` запустился, после `--rm` тестового контейнера нет. На терминальных снимках виден пользователь `vakulenko`.
 
 ## Что приложить к отчёту
 По §4.3.4 нужны скриншоты вывода `docker -v`, `hostname` и `docker ps -a`. Версии Debian и Compose, а также вывод `hello-world` можно приложить дополнительно.

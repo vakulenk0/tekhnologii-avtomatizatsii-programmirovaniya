@@ -8,7 +8,23 @@ fi
 # shellcheck disable=SC1091
 source /etc/os-release
 [[ ${ID:-} == debian && ${VERSION_ID:-} == 12 ]]
-systemd-detect-virt --vm --quiet || { echo 'Нужна отдельная виртуальная машина.' >&2; exit 2; }
+# Debian 12 systemd 252 may miss VirtualBox on ARM without SMBIOS details.
+# Only accept the Oracle VirtualBox VMMDev PCI device (80ee:cafe) there.
+is_virtualbox_arm64() {
+  [[ $(uname -m) == aarch64 ]] || return 1
+  local pci vendor device
+  for pci in /sys/bus/pci/devices/*; do
+    [[ -r $pci/vendor && -r $pci/device ]] || continue
+    read -r vendor < "$pci/vendor"
+    read -r device < "$pci/device"
+    [[ $vendor == 0x80ee && $device == 0xcafe ]] && return 0
+  done
+  return 1
+}
+systemd-detect-virt --vm --quiet || is_virtualbox_arm64 || {
+  echo 'Нужна отдельная виртуальная машина.' >&2
+  exit 2
+}
 [[ $# == 3 && $1 == --lab-guest && $2 =~ ^[1-9][0-9]{0,2}$ && $3 =~ ^[a-z][a-z0-9_-]{0,30}$ ]] ||
   { echo 'Нужны --lab-guest, номер варианта 1–254 и имя учебного пользователя.' >&2; exit 2; }
 n=$2
