@@ -1,0 +1,117 @@
+name: TAP LAB7 — two-environment delivery demo
+"on":
+  workflow_dispatch:
+    inputs:
+      promote_production:
+        description: "После staging запустить отдельный временный production-demo"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tap-lab7-demo
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/lab7-status-demo'
+    name: 1 · Test, build and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      image_id: ${{ steps.package.outputs.image_id }}
+      archive_sha: ${{ steps.package.outputs.archive_sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build once and test the packaged code
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="tap-lab7-demo:$GITHUB_SHA"
+          bundle="$RUNNER_TEMP/lab7-image"
+          mkdir -p "$bundle"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f LAB4/Dockerfile -t "$image" LAB2/app
+          docker run --rm "$image" python manage.py check
+          docker run --rm "$image" python manage.py test -v 1
+          docker image save "$image" | gzip -1 > "$bundle/image.tar.gz"
+          image_id=$(docker image inspect --format '{{.Id}}' "$image")
+          archive_sha=$(sha256sum "$bundle/image.tar.gz" | cut -d ' ' -f 1)
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ && "$archive_sha" =~ ^[0-9a-f]{64}$ ]]
+          printf 'image_id=%s\narchive_sha=%s\n' "$image_id" "$archive_sha" >> "$GITHUB_OUTPUT"
+          printf 'Коммит: %s\nID образа: %s\nSHA-256 архива: %s\n' "$GITHUB_SHA" "$image_id" "$archive_sha" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish the tested image as a workflow artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab7-tested-image-${{ github.sha }}
+          path: ${{ runner.temp }}/lab7-image/image.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+          compression-level: 0
+
+  staging:
+    name: 2 · Staging-demo delivery and smoke test
+    needs: package
+    environment: lab7-demo-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lab7-tested-image-${{ github.sha }}
+          path: ${{ runner.temp }}/lab7-image
+      - name: Run and capture the deployed image
+        shell: bash
+        env:
+          EXPECTED_IMAGE_ID: ${{ needs.package.outputs.image_id }}
+          EXPECTED_ARCHIVE_SHA: ${{ needs.package.outputs.archive_sha }}
+        run: bash LAB7/demo/deploy.sh lab7-demo-staging
+      - name: Save actual staging results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab7-staging-evidence
+          path: ${{ runner.temp }}/lab7-evidence
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 10
+
+  production:
+    if: inputs.promote_production
+    name: 3 · Production-demo promotion and smoke test
+    needs: [package, staging]
+    environment: lab7-demo-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lab7-tested-image-${{ github.sha }}
+          path: ${{ runner.temp }}/lab7-image
+      - name: Run the very same image on the second runner
+        shell: bash
+        env:
+          EXPECTED_IMAGE_ID: ${{ needs.package.outputs.image_id }}
+          EXPECTED_ARCHIVE_SHA: ${{ needs.package.outputs.archive_sha }}
+        run: bash LAB7/demo/deploy.sh lab7-demo-production
+      - name: Save actual production-demo results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab7-production-evidence
+          path: ${{ runner.temp }}/lab7-evidence
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 10

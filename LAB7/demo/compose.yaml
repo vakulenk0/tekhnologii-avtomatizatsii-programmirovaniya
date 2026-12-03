@@ -1,0 +1,31 @@
+services:
+  database:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: lab7_board
+      POSTGRES_USER: lab7
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - demo_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+  web:
+    image: ${TAP_IMAGE:?}
+    pull_policy: never
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?}
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      POSTGRES_DB: lab7_board
+      POSTGRES_USER: lab7
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_HOST: database
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18090:8000"
+volumes:
+  demo_data:
