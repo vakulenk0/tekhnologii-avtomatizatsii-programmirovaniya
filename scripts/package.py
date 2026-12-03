@@ -4,7 +4,6 @@
 import argparse
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -18,14 +17,6 @@ CHECKLIST = "Чек-лист.md"
 ARCHIVE = "ТАП_отчёты.zip"
 BUNDLE = "LABS.bundle"
 SLIDES = "Доклад_Model_Checking.pptx"
-APPENDICES = {
-    "LAB4/REPORT.md": (
-        "LAB4/Dockerfile", "LAB4/compose.yaml", "LAB2/app/board/views.py",
-        "LAB2/app/board/templates/board/index.html",
-    ),
-    "LAB5/REPORT.md": ("LAB5/compose.yaml",),
-    "LAB7/REPORT.md": (".github/workflows/ci.yml", ".github/workflows/deploy.yml"),
-}
 
 
 def git(*args: str) -> str:
@@ -34,7 +25,7 @@ def git(*args: str) -> str:
 
 def check_source(destination: Path) -> str:
     if destination == ROOT or ROOT in destination.parents:
-        raise ValueError("Укажите папку вне репозитория, например ../ТАП_материалы.")
+        raise ValueError("Укажите папку вне репозитория, например ../ТАП_пакет.")
     if git("status", "--porcelain"):
         raise ValueError("Сначала сохраните изменения коммитом: отчёты и bundle должны быть одной версии.")
     if git("branch", "--show-current") != "main":
@@ -49,19 +40,8 @@ def verify_office(path: Path, entry: str) -> None:
             raise ValueError(f"Не удалось проверить {path.name}.")
 
 
-def verify_appendices() -> None:
-    for report, sources in APPENDICES.items():
-        body = (ROOT / report).read_text(encoding="utf-8")
-        appendix = body.partition("\n## Приложения\n")[2]
-        blocks = re.findall(r"^```[^\n]*\n(.*?)^```[ \t]*$", appendix, re.M | re.S)
-        expected = [(ROOT / path).read_text(encoding="utf-8").rstrip() for path in sources]
-        if [block.rstrip() for block in blocks] != expected:
-            raise ValueError(f"Листинги в {report} не совпадают с текущими файлами проекта.")
-
-
 def pack(destination: Path) -> None:
     head = check_source(destination)
-    verify_appendices()
     destination.mkdir(parents=True, exist_ok=True)
     reports = destination / REPORTS
     if reports.is_symlink() or (reports.exists() and not reports.is_dir()):
@@ -77,6 +57,11 @@ def pack(destination: Path) -> None:
             raise ValueError(f"Ожидалось 11 файлов Word, получено {len(words)}.")
         for path in words:
             verify_office(path, "word/document.xml")
+        for i in range(1, 8):
+            final = stage / REPORTS / f"ЛР{i:02}_Отчёт.docx"
+            source = ROOT / f"LAB{i}/REPORT.docx"
+            if final.read_bytes() != source.read_bytes():
+                raise ValueError(f"Готовый отчёт ЛР{i} изменился при упаковке.")
         presentation = stage / REPORTS / SLIDES
         shutil.copyfile(ROOT / "MODEL_CHECKING/TALK.pptx", presentation)
         verify_office(presentation, "ppt/presentation.xml")

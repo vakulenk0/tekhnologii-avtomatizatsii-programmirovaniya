@@ -4,13 +4,13 @@
 
 | Работа | Что в папке |
 |---|---|
-| ЛР1 | [Debian 12, SSH, права и Bash](LAB1/), [отчёт со скриншотами (Word)](LAB1/REPORT.docx) · [краткий отчёт](LAB1/REPORT.md) |
-| ЛР2 | [Исходники доски задач](LAB2/app/), [отчёт со скриншотами (Word)](LAB2/REPORT.docx) · [краткий отчёт](LAB2/REPORT.md) |
-| ЛР3 | [Установка Docker Engine и Compose на Debian](LAB3/), [отчёт со скриншотами (Word)](LAB3/REPORT.docx) · [краткий отчёт](LAB3/REPORT.md) |
-| ЛР4 | [Сборка своего образа и запуск через Compose](LAB4/), [отчёт со скриншотами (Word)](LAB4/REPORT.docx) · [краткий отчёт](LAB4/REPORT.md) |
-| ЛР5 | [PostgreSQL, сеть, тома, шаблоны и HTTP-журнал](LAB5/), [отчёт со скриншотами (Word)](LAB5/REPORT.docx) · [краткий отчёт](LAB5/REPORT.md) |
-| ЛР6 | [Развёртывание в k3s и проверка через k9s](LAB6/), [отчёт со скриншотами (Word)](LAB6/REPORT.docx) · [краткий отчёт](LAB6/REPORT.md) |
-| ЛР7 | [Сборка и тестирование в GitHub Actions](LAB7/), [отчёт со скриншотами (Word)](LAB7/REPORT.docx) · [краткий отчёт](LAB7/REPORT.md) |
+| ЛР1 | [Debian 12, SSH, права и Bash](LAB1/), [отчёт со скриншотами (Word)](LAB1/REPORT.docx) |
+| ЛР2 | [Исходники доски задач](LAB2/app/), [отчёт со скриншотами (Word)](LAB2/REPORT.docx) |
+| ЛР3 | [Установка Docker Engine и Compose на Debian](LAB3/), [отчёт со скриншотами (Word)](LAB3/REPORT.docx) |
+| ЛР4 | [Сборка своего образа и запуск через Compose](LAB4/), [отчёт со скриншотами (Word)](LAB4/REPORT.docx) |
+| ЛР5 | [PostgreSQL, сеть, тома, шаблоны и HTTP-журнал](LAB5/), [отчёт со скриншотами (Word)](LAB5/REPORT.docx) |
+| ЛР6 | [Развёртывание в k3s и проверка через k9s](LAB6/), [отчёт со скриншотами (Word)](LAB6/REPORT.docx) |
+| ЛР7 | [Сборка и тестирование в GitHub Actions](LAB7/), [отчёт со скриншотами (Word)](LAB7/REPORT.docx) |
 | Практическая | [Оценка 16 рисков по этапам DevOps](PRACTICE/REPORT.md) |
 | Model Checking | [Слайды](MODEL_CHECKING/TALK.pptx), [текст выступления](MODEL_CHECKING/SPEAKER_NOTES.md), [индивидуальная работа](MODEL_CHECKING/REPORT.md) |
 
@@ -51,7 +51,7 @@ PYTHON_BIN=LAB2/app/.venv-tap-board/bin/python scripts/check-local.sh
 Чтобы собрать Word, PowerPoint, архив и Git bundle из одной версии, сначала сохраните изменения коммитом в `main`, затем выполните:
 
 ```bash
-python3 scripts/package.py ../ТАП_материалы
+python3 scripts/package.py ../ТАП_пакет
 ```
 
-Скрипт сверяет листинги в отчётах с исходниками. Готовый `ТАП_отчёты.zip` лежит рядом с `LABS.bundle`; папку для них задаёт аргумент команды.
+Скрипт копирует готовые Word-отчёты ЛР1–7 без изменений. Готовый `ТАП_отчёты.zip` лежит рядом с `LABS.bundle`; папку для них задаёт аргумент команды.

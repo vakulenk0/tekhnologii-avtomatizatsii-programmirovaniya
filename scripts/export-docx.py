@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Экспорт Markdown-отчётов в DOCX без внешних зависимостей.
+"""Собрать готовые отчёты ЛР и экспортировать остальные Markdown-файлы в DOCX.
 
 Поддерживаются заголовки, абзацы, цитаты, списки, таблицы, блоки кода,
-выделение и ссылки в виде читаемого текста. Скриншоты не подставляются.
+выделение и ссылки в виде читаемого текста. В готовых отчётах снимки и оформление сохраняются без изменений.
 Структура OOXML: https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document
 """
 
@@ -285,8 +285,7 @@ def verify_docx(source):
         bad = package.testzip()
         if bad is not None:
             raise ValueError(f"CRC check failed: {bad}")
-        nodes = {name: ET.fromstring(package.read(name)) for name in package.namelist()}
-        main = nodes["word/document.xml"]
+        main = ET.fromstring(package.read("word/document.xml"))
         if main.tag != w("document") or not any((node.text or "").strip() for node in main.iter(w("t"))):
             raise ValueError("DOCX не содержит текста документа")
 
@@ -307,7 +306,7 @@ def create_docx(markdown):
 
 
 def candidate_files(with_talk):
-    files = [(f"LAB{i}/REPORT.md", f"ЛР{i:02}_Отчёт.docx") for i in range(1, 8)]
+    files = [(f"LAB{i}/REPORT.docx", f"ЛР{i:02}_Отчёт.docx") for i in range(1, 8)]
     files += [
         ("PRACTICE/REPORT.md", "ПР_Отчёт.docx"),
         ("MODEL_CHECKING/REPORT.md", "Model_Checking_Индивидуальный_отчёт.docx"),
@@ -337,7 +336,14 @@ def main():
         if existing:
             parser.error("уже существуют (для замены используйте --overwrite): " + ", ".join(existing))
 
-    prepared = [(dst, create_docx(src.read_text(encoding="utf-8-sig"))) for src, dst in files]
+    prepared = []
+    for src, dst in files:
+        if src.suffix == ".docx":
+            content = src.read_bytes()
+            verify_docx(io.BytesIO(content))
+        else:
+            content = create_docx(src.read_text(encoding="utf-8-sig"))
+        prepared.append((dst, content))
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for dst, content in prepared:
         with NamedTemporaryFile(dir=args.output_dir, suffix=".docx", delete=False) as temp:
