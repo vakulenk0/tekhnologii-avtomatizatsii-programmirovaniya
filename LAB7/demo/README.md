@@ -19,18 +19,17 @@
 
 ## Как запустить
 
-1. Убедитесь, что демонстрационная версия приложения содержит тесты и форму
-   фильтра по статусу. Внесите её в репозиторий отдельным коммитом.
-2. Опубликуйте [workflow](../../.github/workflows/lab7-delivery-demo.yml),
-   [Compose](compose.yaml), [сценарий доставки](deploy.sh) и
-   [сквозную проверку](probe.py) в ветке `main`. В публичном репозитории можно
-   заранее создать в **Settings → Environments** `lab7-demo-staging` и
-   `lab7-demo-production`, разрешив для них только `lab7-status-demo`. По желанию добавьте
-   подтверждение для production-demo.
-3. Откройте **Actions → TAP LAB7 — two-environment delivery demo → Run workflow**,
-   выберите ветку `lab7-status-demo` и оставьте `promote_production` включённым для прогона обеих
-   сред. Конфигурация не использует секреты репозитория, Kubeconfig,
-   внешний сервер или регистрацию отдельного runner.
+1. Код фильтра и тесты находятся в теге [`lab7-demo`](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/tree/lab7-demo). Ветка `main` содержит основной проект.
+2. Запустите [workflow](../../.github/workflows/lab7-delivery-demo.yml) для тега:
+
+   ```bash
+   gh workflow run lab7-delivery-demo.yml --repo vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya --ref lab7-demo -f promote_production=true
+   ```
+
+3. В прогоне используются окружения `lab7-demo-staging` и `lab7-demo-production`.
+   Если для них настроены ограничения по ссылкам, разрешите тег `lab7-demo`.
+   Конфигурация не использует секреты репозитория, Kubeconfig, внешний
+   сервер или регистрацию отдельного runner.
 4. На первом runner один раз собирается образ и проверяется Django. Затем
    архив образа передаётся через артефакт этого же запуска. Staging-demo и
    следующий за ним production-demo запускаются на **разных отдельных
@@ -47,8 +46,6 @@
 и [GHCR/k3s workflow](../../.github/workflows/deploy.yml): требуется доступ к
 нужным namespace, а работа GitHub-hosted runner не означает, что он видит
 локальный кластер.
-
-[Пример фактически выполненного прогона](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/actions/runs/47093933656).
 
 ## Какие подтверждения сохранить
 

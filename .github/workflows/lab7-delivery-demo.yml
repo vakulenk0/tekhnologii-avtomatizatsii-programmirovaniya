@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/lab7-status-demo'
+    if: github.ref == 'refs/tags/lab7-demo'
     name: 1 · Test, build and package
     runs-on: ubuntu-24.04
     timeout-minutes: 18
