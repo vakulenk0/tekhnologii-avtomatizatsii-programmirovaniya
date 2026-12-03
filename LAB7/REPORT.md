@@ -12,11 +12,13 @@
 
 При отправке коммита или открытии pull request GitHub Actions проверяет
 настройки Django, миграции и тесты приложения. Отдельный шаг запускает
-проверку конечной модели. Если любой из этих шагов завершается ошибкой,
+проверку конечной модели и Bash-скрипта для ЛР1. Если любой из этих шагов завершается ошибкой,
 до Docker-сборки workflow не доходит.
 
 Собранный контейнер запускается на runner. После того как Docker
-помечает его готовым, проверяются адреса `/` и `/healthz/`. Если включена
+помечает его готовым, проверяются адреса `/` и `/healthz/`. Тот же образ
+затем запускается с PostgreSQL и параметрами ЛР5 из `LAB5/.env.example`.
+Если включена
 переменная `PUBLISH_IMAGE`, проверенный образ из `main` отправляется в
 GitHub Container Registry (GHCR), где получает тег по SHA коммита.
 Для развёртывания используется digest: в отличие от тега, он однозначно
@@ -76,6 +78,9 @@ jobs:
           sh -n LAB7/scripts/install-kubectl.sh
           sh -n LAB6/scripts/install-k9s.sh
           LAB7/scripts/test-deploy.sh
+      - name: Check LAB1 variant 3
+        shell: bash
+        run: bash LAB1/test-variant3.sh
       - name: Check Django and run tests
         working-directory: LAB2/app
         env:
@@ -117,6 +122,47 @@ jobs:
           address="$(docker port "$container" 8000/tcp)"
           curl -fsS --max-time 5 "http://$address/healthz/"
           curl -fsS --max-time 5 --output /dev/null "http://$address/"
+      - name: Check the LAB5 variant with Docker Compose
+        if: runner.environment == 'github-hosted'
+        working-directory: LAB5
+        shell: bash
+        run: |
+          set -euo pipefail
+          LAB_VARIANT="$(sed -n 's/^LAB_VARIANT=//p' .env.example)"
+          if [[ ! "$LAB_VARIANT" =~ ^[1-9][0-9]{0,2}$ ]] || (( LAB_VARIANT > 254 )); then
+            echo 'LAB5/.env.example must contain a numeric LAB_VARIANT from 1 to 254.' >&2
+            exit 2
+          fi
+          export LAB_VARIANT
+          export TAP_IMAGE="tap-board:$GITHUB_SHA"
+          export COMPOSE_PROJECT_NAME="tap-lab5-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          printf '::add-mask::%s\n' "$DJANGO_SECRET_KEY" "$POSTGRES_PASSWORD"
+          export DJANGO_SECRET_KEY POSTGRES_PASSWORD
+          LAB_TEMPLATE_DIR="$(bash prepare-templates.sh)"
+          export LAB_TEMPLATE_DIR
+          sudo install -d -o 10001 -g 10001 -m 0750 "$PWD/logs/runtime"
+
+          cleanup() {
+            local result=$? down_result=0
+            trap - EXIT
+            if (( result != 0 )); then
+              docker compose logs --no-color --tail=80 || true
+            fi
+            docker compose down --volumes || down_result=$?
+            if (( result == 0 )); then
+              result=$down_result
+            fi
+            exit "$result"
+          }
+          trap cleanup EXIT
+
+          docker compose config --quiet
+          docker compose up -d --wait --wait-timeout 120 --no-build
+          web_id="$(docker compose ps -q web)"
+          test "$(docker inspect --format '{{.Image}}' "$web_id")" = "$(docker image inspect --format '{{.Id}}' "$TAP_IMAGE")"
+          bash verify.sh
       - name: Export the already-tested image
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PUBLISH_IMAGE == 'true'
         shell: bash

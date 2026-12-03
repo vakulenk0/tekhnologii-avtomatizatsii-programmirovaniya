@@ -1,0 +1,6 @@
+event INFO boot
+event WARN cache expired
+event INFO request completed
+event WARN retry scheduled
+event TRACE literal .* token
+event INFO shutdown

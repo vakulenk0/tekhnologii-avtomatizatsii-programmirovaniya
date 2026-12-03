@@ -34,6 +34,7 @@ while IFS= read -r -d '' f; do
 done <"$work/scripts"
 printf '%s\n' 'Shell syntax OK'
 bash LAB1/practical.sh
+bash LAB1/test-variant3.sh
 if [ -x LAB7/scripts/test-deploy.sh ]; then
   LAB7/scripts/test-deploy.sh
 fi

@@ -7,6 +7,7 @@
 | Проверка | Результат |
 |---|---|
 | `bash LAB1/practical.sh` | Код 0. Найдены две строки WARN, проверены права 640, дочерний процесс остановлен. Скрипт запустился на Mac; это не проверка Debian или SSH. |
+| `bash LAB1/test-variant3.sh` | Скрипт для варианта №3 проверяется на учебном файле. Это не результат работы с системными журналами Debian. |
 | `python manage.py check`, `python manage.py makemigrations --check --dry-run` | Ошибок Django нет, новых миграций нет. Обе команды завершились с кодом 0. |
 | `python manage.py test -v 1` | 11 тестов прошли. Проверялись в том числе журнал HTTP, IPv4/IPv6 и игнорирование заголовка с подменённым IP. |
 | Миграция и запуск Gunicorn на временном Unix-сокете | `/healthz/` вернул `{"status": "ok"}`, на главной странице появился заголовок «Доска задач». После проверки сервер остановлен. |
@@ -22,4 +23,4 @@
 
 В [прогоне на коммите `b85961b`](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/actions/runs/46833663994) прошли тесты Django и модели. Docker-образ собрался, запустился и ответил на запросы к `/healthz/` и главной странице.
 
-Работа в Debian на отдельной ВМ, PostgreSQL в Compose, k3s, публикация образов и развёртывание через CI в эти проверки не входили.
+В текущем [workflow GitHub Actions](https://github.com/vakulenk0/tekhnologii-avtomatizatsii-programmirovaniya/actions/workflows/ci.yml) отдельно проверяются Bash-задание варианта №3 и запуск Compose для ЛР5. Это тестовый Linux-runner, а не работа на отдельной ВМ Debian. Развёртывание в k3s и публикация образов проверяются отдельно.
