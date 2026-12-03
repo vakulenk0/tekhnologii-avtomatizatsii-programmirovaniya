@@ -3,8 +3,12 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST, require_safe, require_http_methods
 
 from .forms import TaskForm
-from .models import Task
+from .models import STATUS_CHOICES, Task
 from .workflow import next_status
+
+
+STATUS_FILTER_OPTIONS = (("", "Все статусы"), *STATUS_CHOICES)
+STATUS_FILTER_VALUES = frozenset(value for value, _ in STATUS_FILTER_OPTIONS)
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -14,12 +18,20 @@ def index(request):
         Task.objects.create(title=form.cleaned_data["title"])
         return redirect("board-index")
 
-    tasks = [
-        {"task": task, "next_status": next_status(task.status)}
-        for task in Task.objects.all()
-    ]
+    selected_status = request.GET.get("status", "")
+    if selected_status not in STATUS_FILTER_VALUES:
+        selected_status = ""
+    queryset = Task.objects.all()
+    if selected_status:
+        queryset = queryset.filter(status=selected_status)
+    tasks = [{"task": task, "next_status": next_status(task.status)} for task in queryset]
     return render(
-        request, "board/index.html", {"form": form, "tasks": tasks},
+        request,
+        "board/index.html",
+        {
+            "form": form, "tasks": tasks, "selected_status": selected_status,
+            "status_filter_options": STATUS_FILTER_OPTIONS,
+        },
         status=400 if request.method == "POST" else 200,
     )
 

@@ -81,8 +81,12 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST, require_safe, require_http_methods
 
 from .forms import TaskForm
-from .models import Task
+from .models import STATUS_CHOICES, Task
 from .workflow import next_status
+
+
+STATUS_FILTER_OPTIONS = (("", "Все статусы"), *STATUS_CHOICES)
+STATUS_FILTER_VALUES = frozenset(value for value, _ in STATUS_FILTER_OPTIONS)
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -92,12 +96,20 @@ def index(request):
         Task.objects.create(title=form.cleaned_data["title"])
         return redirect("board-index")
 
-    tasks = [
-        {"task": task, "next_status": next_status(task.status)}
-        for task in Task.objects.all()
-    ]
+    selected_status = request.GET.get("status", "")
+    if selected_status not in STATUS_FILTER_VALUES:
+        selected_status = ""
+    queryset = Task.objects.all()
+    if selected_status:
+        queryset = queryset.filter(status=selected_status)
+    tasks = [{"task": task, "next_status": next_status(task.status)} for task in queryset]
     return render(
-        request, "board/index.html", {"form": form, "tasks": tasks},
+        request,
+        "board/index.html",
+        {
+            "form": form, "tasks": tasks, "selected_status": selected_status,
+            "status_filter_options": STATUS_FILTER_OPTIONS,
+        },
         status=400 if request.method == "POST" else 200,
     )
 
@@ -139,10 +151,11 @@ def healthz(request):
     h1, h2 { margin: 0 0 .6rem; }
     p { line-height: 1.5; }
     form { margin: .5rem 0; }
-    label, input, button { font: inherit; }
-    input { padding: .5rem .6rem; box-sizing: border-box; max-width: 100%; border-radius: 6px; border: 1px solid #7290b4; }
+    label, input, select, button { font: inherit; }
+    input, select { padding: .5rem .6rem; box-sizing: border-box; max-width: 100%; border-radius: 6px; border: 1px solid #7290b4; }
     button { cursor: pointer; background: #164a79; border: 1px solid #164a79; border-radius: 6px; color: white; padding: .5rem .7rem; }
     .errorlist { color: #9c2028; }
+    .status-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
     .task-list { padding-left: 1.2rem; }
     .task-list > li { padding: .35rem 0; overflow-wrap: anywhere; }
     .badge { display: inline-block; background: #e7effa; border-radius: 0.25rem; padding: .1rem .3rem; margin-left: .4rem; }
@@ -166,6 +179,15 @@ def healthz(request):
     </section>
     <section aria-labelledby="list">
       <h2 id="list">Список задач</h2>
+      <form class="status-filter" method="get" action="{% url 'board-index' %}">
+        <label for="status-filter">Показать статус:</label>
+        <select id="status-filter" name="status">
+          {% for value, label in status_filter_options %}
+            <option value="{{ value }}"{% if selected_status == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit">Применить</button>
+      </form>
       <ul class="task-list">
         {% for item in tasks %}
           <li>
@@ -182,7 +204,7 @@ def healthz(request):
             {% endif %}
           </li>
         {% empty %}
-          <li>Пока нет задач.</li>
+          <li>{% if selected_status %}В этом статусе нет задач.{% else %}Пока нет задач.{% endif %}</li>
         {% endfor %}
       </ul>
     </section>

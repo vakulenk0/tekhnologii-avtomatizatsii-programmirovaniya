@@ -40,6 +40,36 @@ class TaskBoardTests(TestCase):
         self.assertEqual(task.title, "Проверить приложение")
         self.assertEqual(task.status, OPEN)
 
+    def test_filter_shows_only_tasks_with_the_selected_status(self):
+        titles = {OPEN: "Подготовить требования", IN_PROGRESS: "Проверить сборку", DONE: "Обновить описание"}
+        for status, title in titles.items():
+            Task.objects.create(title=title, status=status)
+
+        for status, title in titles.items():
+            with self.subTest(status=status):
+                response = self.client.get(reverse("board-index"), {"status": status})
+                self.assertContains(response, title)
+                self.assertContains(response, f'value="{status}" selected')
+                for hidden in titles.keys() - {status}:
+                    self.assertNotContains(response, titles[hidden])
+        self.assertEqual(Task.objects.count(), 3)
+
+    def test_invalid_status_filter_falls_back_to_all_tasks(self):
+        Task.objects.create(title="Начать работу", status=OPEN)
+        Task.objects.create(title="Закончить работу", status=DONE)
+
+        response = self.client.get(reverse("board-index"), {"status": "invalid"})
+        self.assertContains(response, "Начать работу")
+        self.assertContains(response, "Закончить работу")
+        self.assertContains(response, 'value="" selected')
+
+    def test_filter_that_matches_no_tasks_has_its_own_message(self):
+        Task.objects.create(title="Задача без изменений", status=OPEN)
+
+        response = self.client.get(reverse("board-index"), {"status": DONE})
+        self.assertContains(response, "В этом статусе нет задач.")
+        self.assertNotContains(response, "Задача без изменений")
+
     def test_validated_title(self):
         for title in ("    ", "x" * (TITLE_MAX_LENGTH + 1)):
             with self.subTest(title=title):
